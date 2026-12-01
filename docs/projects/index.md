@@ -18,7 +18,43 @@ A selection of my geospatial projects. Click any card to see the full write-up.
 
 <div class="grid" markdown>
 
+<div class="project-card" markdown>
+![](../assets/images/project8-cover.png)
 
+**[Bratislava's Winter Harbour: Urban Diagnosis](bratislava-winter-harbour.md)**
+
+Personal urban diagnosis of Bratislava's 64.5 ha Winter Harbour at three scales, from the Central European region to the site, ahead of a masterplan proposal.
+
+`Urban Design` `Waterfront Regeneration` `QGIS` `R`
+
+[View Project →](bratislava-winter-harbour.md){ .md-button }
+</div>
+
+<div class="project-card" markdown>
+![](../assets/images/project7-cover.png)
+
+**[Saussan Urban Design Studio](saussan-urban-studio.md)**
+
+Master's studio for the commune of Saussan: individual sector diagnoses assembled into a shared Plan-Guide to 2040 (in progress).
+
+`Urban Planning` `Fieldwork` `Plan-Guide`
+
+[View Project →](saussan-urban-studio.md){ .md-button }
+</div>
+
+<div class="project-card" markdown>
+
+![Chungking Mansions](../assets/images/project9-cover.png)
+
+**Chungking Mansions, Hong Kong: How to Secure a Mall That Is Not a Mall?**
+
+Research poster on security and exclusion in a Hong Kong mixed-use building.
+
+`Urban Security` `Architecture` `QGIS`
+
+[View project](chungking-mansions-security.md){ .md-button }
+
+</div>
 
 <div class="project-card" markdown>
 ![](../assets/images/project1-cover.png)
@@ -93,27 +129,7 @@ Typology of the municipalities of the Hérault département most likely to host 
 [View Project →](herault-land-use-typology.md){ .md-button }
 </div>
 
-<div class="project-card" markdown>
-![](../assets/images/project7-cover.png)
 
-**[Saussan Urban Design Studio](saussan-urban-studio.md)**
 
-Master's studio for the commune of Saussan: individual sector diagnoses assembled into a shared Plan-Guide to 2040 (in progress).
 
-`Urban Planning` `Fieldwork` `Plan-Guide`
-
-[View Project →](saussan-urban-studio.md){ .md-button }
-</div>
-
-<div class="project-card" markdown>
-![](../assets/images/project8-cover.png)
-
-**[Bratislava's Winter Harbour: Urban Diagnosis](bratislava-winter-harbour.md)**
-
-Personal urban diagnosis of Bratislava's 64.5 ha Winter Harbour at three scales, from the Central European region to the site, ahead of a masterplan proposal.
-
-`Urban Design` `Waterfront Regeneration` `QGIS` `R`
-
-[View Project →](bratislava-winter-harbour.md){ .md-button }
-</div>
 </div>
