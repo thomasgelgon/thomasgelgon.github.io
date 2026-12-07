@@ -64,12 +64,16 @@ I use QGIS and other open-source GIS tools, Adobe Creative Suites and R for stat
 
     - QGIS
     - Magrit
+    - Kepler.gl
+    - Basics of GEE
 
 -   :material-code-braces:{ .lg .middle } **Programming**
 
     ---
 
-    - R — ggplot2, dplyr, vegan, rnaturalearth
+    - R — tidyverse, dplyr, vegan, rnaturalearth
+    - Python - pandas, geopandas, h3
+
    
 
 -   :material-star-four-points:{ .lg .middle } **Communication skills**
@@ -98,7 +102,7 @@ I use QGIS and other open-source GIS tools, Adobe Creative Suites and R for stat
     ---
 
     - Large database analysis with Excel
-    - Data formats: GeoJSON, GeoTIFF, GPKG
+
 
 -   :material-airplane:{ .lg .middle } **Drone**
 
