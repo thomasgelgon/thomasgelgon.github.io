@@ -19,6 +19,18 @@ A selection of my geospatial projects. Click any card to see the full write-up.
 <div class="grid" markdown>
 
 <div class="project-card" markdown>
+![](../assets/images/project10-cover.png)
+
+**[Reading Hong Kong Through Data](hong-kong-atlas.md)**
+
+This exploratory atlas maps how people live, work and move across Hong Kong, combining census data, satellite imagery and public transport schedules.
+
+`QGIS` `Python` `Kepler.gl` `Statistics`
+
+[View Project →](bratislava-winter-harbour.md){ .md-button }
+</div>
+
+<div class="project-card" markdown>
 ![](../assets/images/project8-cover.png)
 
 **[Bratislava's Winter Harbour: Urban Diagnosis](bratislava-winter-harbour.md)**

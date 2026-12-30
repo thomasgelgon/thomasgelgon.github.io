@@ -49,7 +49,8 @@ I use QGIS and other open-source GIS tools, Adobe Creative Suites and R for stat
 ---
 
 [View My Projects :material-arrow-right:](projects/index.md){ .md-button .md-button--primary }
-[Download CV :material-download:](assets/Thomas_GELGON_CV.pdf){ .md-button }
+[Download CV (french) :material-download:](assets/Thomas_GELGON_CV_FR.pdf){ .md-button }
+[Download CV (english) :material-download:](assets/Thomas_GELGON_CV_EN.pdf){ .md-button }
 
 
 ---

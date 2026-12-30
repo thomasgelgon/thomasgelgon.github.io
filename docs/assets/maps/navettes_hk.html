@@ -1,0 +1,599 @@
+
+    <!DOCTYPE html>
+    <html>
+      <head>
+        <meta charset="UTF-8"/>
+        <title>kepler.gl embedded map</title>
+
+        <!--Uber Font-->
+        <link rel="stylesheet" href="https://d1a3f4spazzrp4.cloudfront.net/kepler.gl/uber-fonts/4.0.0/superfine.css">
+
+        <!--MapBox css-->
+        <link href="https://api.tiles.mapbox.com/mapbox-gl-js/v1.1.1/mapbox-gl.css" rel="stylesheet">
+        <link href="https://unpkg.com/maplibre-gl@^3/dist/maplibre-gl.css" rel="stylesheet">
+
+        <!-— facebook open graph tags -->
+        <meta property="og:url" content="http://kepler.gl/" />
+        <meta property="og:title" content="Large-scale WebGL-powered Geospatial Data Visualization Tool" />
+        <meta property="og:description" content="Kepler.gl is a powerful web-based geospatial data analysis tool. Built on a high performance rendering engine and designed for large-scale data sets." />
+        <meta property="og:site_name" content="kepler.gl" />
+        <meta property="og:image" content="https://d1a3f4spazzrp4.cloudfront.net/kepler.gl/kepler.gl-meta-tag.png" />
+        <meta property="og:image:type" content="image/png" />
+        <meta property="og:image:width" content="800" />
+        <meta property="og:image:height" content="800" />
+
+        <!-— twitter card tags -->
+        <meta name="twitter:card" content="summary_large_image">
+        <meta name="twitter:site" content="@openjsf">
+        <meta name="twitter:creator" content="@openjsf">
+        <meta name="twitter:title" content="Large-scale WebGL-powered Geospatial Data Visualization Tool">
+        <meta name="twitter:description" content="Kepler.gl is a powerful web-based geospatial data analysis tool. Built on a high performance rendering engine and designed for large-scale data sets.">
+        <meta name="twitter:image" content="https://d1a3f4spazzrp4.cloudfront.net/kepler.gl/kepler.gl-meta-tag.png" />
+
+        <!--
+          Load React/Redux and the other UMD peer dependencies as ES modules.
+          React >= 19 no longer ships UMD builds, so we pull everything from an
+          ESM CDN (esm.sh) and re-expose them on window as the globals that the
+          kepler.gl UMD bundle (and the inline scripts below) expect.
+
+          IMPORTANT: this file must keep working as a standalone file, i.e. opened
+          directly from disk via the file:// protocol. Native ES module scripts
+          are always fetched with CORS semantics and a file:// document has an
+          opaque (null) origin, so the browser refuses to load native modules or
+          import maps locally. To keep the standalone-file behaviour we run
+          es-module-shims in "shim mode" (importmap-shim / module-shim tags): it
+          is a classic script (loads fine from file://) that resolves the import
+          map and executes the modules as blob: URLs, sidestepping that
+          restriction. The import map pins a single React instance and uses
+          external= so react-redux / styled-components reuse it (otherwise React
+          hooks break).
+        -->
+        <script>
+          // Trigger es-module-shims "shim mode" so it always parses the
+          // importmap-shim / module-shim tags below instead of deferring to the
+          // native loader (which fails under file://).
+          window.esmsInitOptions = {shimMode: true};
+        </script>
+        <script>
+          // Replace the loading overlay with an error message.
+          // Safe to call at any time — once React has mounted and removed
+          // #kepler-load-screen this becomes a no-op.
+          window._keplerShowLoadError = function(msg) {
+            var loadScreen = document.getElementById('kepler-load-screen');
+            if (!loadScreen) return;
+            var spinner = loadScreen.querySelector('.kepler-spinner');
+            var label = loadScreen.querySelector('.kepler-load-label');
+            if (spinner) spinner.style.display = 'none';
+            if (label) label.style.display = 'none';
+            var errEl = document.createElement('div');
+            errEl.className = 'kepler-load-error';
+            errEl.textContent = msg || 'Failed to load the map. Check your internet connection and reload the page.';
+            loadScreen.appendChild(errEl);
+          };
+          // Catch unhandled promise rejections (e.g. ES module imports failing
+          // inside the module-shim script before loadScript is ever called).
+          window.addEventListener('unhandledrejection', function(event) {
+            console.error('kepler.gl: unhandled rejection during map load', event.reason);
+            window._keplerShowLoadError('Failed to load the map. Check your internet connection and reload the page.');
+          });
+        </script>
+        <script src="https://unpkg.com/es-module-shims@2.8.1/dist/es-module-shims.js" crossorigin="anonymous"></script>
+        
+        <script type="importmap-shim">
+          {
+            "imports": {
+              "react": "https://esm.sh/react@19.1.0",
+              "react/jsx-runtime": "https://esm.sh/react@19.1.0/jsx-runtime",
+              "react-dom": "https://esm.sh/react-dom@19.1.0?external=react",
+              "react-dom/client": "https://esm.sh/react-dom@19.1.0/client?external=react",
+              "redux": "https://esm.sh/redux@5.0.1",
+              "react-redux": "https://esm.sh/react-redux@9.3.0?external=react,react-dom,redux",
+              "styled-components": "https://esm.sh/styled-components@6.1.19?external=react,react-dom"
+            }
+          }
+        </script>
+
+        <!--
+          Expose the ES modules as globals for the UMD kepler.gl bundle, then load
+          the kepler.gl UMD script and the app bootstrap script only after those
+          globals are available. The kepler.gl UMD bundle is a classic script
+          (which loads fine from file://), so it is injected dynamically here once
+          the globals are in place to guarantee the correct ordering.
+        -->
+        <script type="module-shim">
+          import * as React from 'react';
+          import * as ReactDOM from 'react-dom';
+          import * as ReactDOMClient from 'react-dom/client';
+          import * as Redux from 'redux';
+          import * as ReactRedux from 'react-redux';
+          import * as StyledComponents from 'styled-components';
+
+          // esm.sh namespaces expose the module's default export under .default.
+          // Normalize so the globals match the shape the React 18 UMD builds had:
+          // - React / Redux / ReactRedux keep their full namespace (named exports).
+          // - ReactDOM merges the classic + client entry so both createPortal and
+          //   createRoot are available (createRoot moved to react-dom/client in v19).
+          // - styled-components' global must be the callable default (styled) with
+          //   its named exports (ThemeProvider, withTheme, css, keyframes, ...)
+          //   attached, since the kepler.gl bundle relies on both.
+          window.React = React.default || React;
+          window.ReactDOM = Object.assign({}, ReactDOM.default || ReactDOM, ReactDOMClient);
+          window.Redux = Redux.default || Redux;
+          window.ReactRedux = ReactRedux.default || ReactRedux;
+          window.styled = Object.assign(StyledComponents.default, StyledComponents);
+
+          function loadScript(src) {
+            return new Promise(function(resolve, reject) {
+              var script = document.createElement('script');
+              script.src = src;
+              script.crossOrigin = 'anonymous';
+              script.onload = resolve;
+              script.onerror = reject;
+              document.head.appendChild(script);
+            });
+          }
+
+          // Load the kepler.gl UMD bundle after the globals are in place, then run
+          // the app bootstrap scripts (marked as type="text/kepler-bootstrap").
+          loadScript("https://unpkg.com/kepler.gl@3.3.0-alpha.43/umd/keplergl.min.js")
+            .then(function() {
+              var bootstraps = document.querySelectorAll('script[type="text/kepler-bootstrap"]');
+              bootstraps.forEach(function(node) {
+                var script = document.createElement('script');
+                script.text = node.textContent;
+                document.body.appendChild(script);
+              });
+            })
+            .catch(function(error) {
+              console.error('kepler.gl: failed to load UMD bundle', error);
+              window._keplerShowLoadError('Failed to load the map bundle. Check your internet connection and reload the page.');
+            });
+        </script>
+        <style type="text/css">
+          body {margin: 0; padding: 0; overflow: hidden;}
+          #app {position: fixed; inset: 0;}
+          #kepler-load-screen {
+            position: fixed;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            background: #29323c;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 20px;
+            z-index: 9999;
+            font-family: ff-clan-web-pro, 'Helvetica Neue', Helvetica, sans-serif;
+            color: #a0a7b4;
+          }
+          #kepler-load-screen .kepler-spinner {
+            width: 48px; height: 48px;
+            border: 4px solid rgba(255,255,255,0.08);
+            border-top-color: #1fbad6;
+            border-radius: 50%;
+            animation: kepler-spin 0.8s linear infinite;
+          }
+          #kepler-load-screen .kepler-load-label {
+            font-size: 13px;
+            letter-spacing: 0.5px;
+          }
+          #kepler-load-screen .kepler-load-error {
+            font-size: 13px;
+            color: #f05e45;
+            max-width: 360px;
+            text-align: center;
+            line-height: 1.5;
+          }
+          @keyframes kepler-spin { to { transform: rotate(360deg); } }
+        </style>
+
+        <!--MapBox token-->
+        <!--
+          SECURITY NOTE: Your Mapbox access token is embedded below in plain text.
+          Anyone with access to this HTML file can see and use this token.
+          Consider using a scoped token with URL restrictions to limit misuse.
+          See: https://docs.mapbox.com/accounts/guides/tokens/#url-restrictions
+        -->
+        <script>
+          /**
+           * Provide your MapBox Token
+           **/
+          window.MAPBOX_TOKEN = "pk.eyJ1IjoidGhvbWFzZ2VsZ29uIiwiYSI6ImNteTBhdGMyczA0Y2EyeWt3dDZkamRscmcifQ.ckvwLaOyXMFuI9lC7PLODA";
+          window.WARNING_MESSAGE = 'No Mapbox token provided. Mapbox basemaps will not be available. To enable them, edit this file and set MAPBOX_TOKEN to your Mapbox access key.';
+        </script>
+      </head>
+      <body>
+        <!-- We will put our React component inside this div. -->
+        <div id="app">
+          <div id="kepler-load-screen">
+            <div class="kepler-spinner"></div>
+            <div class="kepler-load-label">Loading map…</div>
+          </div>
+        </div>
+
+        <!--
+          Load our React component. This script is not executed inline: it is run
+          by the module shim in <head> once the kepler.gl UMD bundle (and its
+          global peer dependencies) have finished loading.
+        -->
+        <script type="text/kepler-bootstrap">
+          /* Validate Mapbox Token */
+          if ((MAPBOX_TOKEN || '') === '' || MAPBOX_TOKEN === 'PROVIDE_MAPBOX_TOKEN') {
+            console.warn('[kepler.gl]', WARNING_MESSAGE);
+          }
+
+          const branding = {"appName":"kepler.gl","appWebsite":"http://kepler.gl/","appIcon":null,"appNameColor":"#1FBAD6"};
+
+          /** STORE **/
+          // Pre-seed styleType so the correct basemap fetch starts on the very
+          // first render, avoiding a flash of the default dark basemap.
+          // options.config has the versioned envelope shape: { version, config: { mapStyle, ... } }
+          const savedStyleType = "dark-matter";
+
+          const reducers = (function createReducers(redux, keplerGl, styleType) {
+            return redux.combineReducers({
+              // mount keplerGl reducer
+              keplerGl: keplerGl.keplerGlReducer.initialState({
+                uiState: {
+                  readOnly: true,
+                  currentModal: null,
+                  exportMap: Object.assign({}, keplerGl.INITIAL_UI_STATE.exportMap, branding)
+                },
+                ...(styleType ? {mapStyle: {styleType}} : {})
+              })
+            });
+          }(Redux, KeplerGl, savedStyleType));
+
+          const middleWares = (function createMiddlewares(keplerGl) {
+            // The mount-time style load can share the request started by addDataToMap.
+            // Give the basemap time to recover even when preparing the saved map took a while.
+            let styleToRetry = savedStyleType || keplerGl.DEFAULT_BASE_MAP_STYLE;
+            let retryScheduled = false;
+            const retryInitialBasemap = ({dispatch, getState}) => next => action => {
+              const result = next(action);
+              if (!styleToRetry) return result;
+
+              const mapStyle = getState().keplerGl.map?.mapStyle;
+              if (mapStyle?.styleType !== styleToRetry || mapStyle.mapStyles[styleToRetry]?.style) {
+                styleToRetry = null;
+              } else if (
+                !retryScheduled &&
+                action.type === keplerGl.ActionTypes.LOAD_MAP_STYLE_ERR &&
+                keplerGl.unwrap(action).payload.ids.includes(styleToRetry)
+              ) {
+                retryScheduled = true;
+                window.setTimeout(() => {
+                  // A different selection or a successful load clears styleToRetry above.
+                  const id = styleToRetry;
+                  styleToRetry = null;
+                  if (id && !getState().keplerGl.map.mapStyle.isLoading[id]) {
+                    dispatch(keplerGl.mapStyleChange(id));
+                  }
+                }, 500);
+              }
+              return result;
+            };
+            return keplerGl.enhanceReduxMiddleware([retryInitialBasemap]);
+          }(KeplerGl));
+
+          const enhancers = (function craeteEnhancers(redux, middles) {
+            return redux.applyMiddleware(...middles);
+          }(Redux, middleWares));
+
+          const store = (function createStore(redux, enhancers) {
+            return redux.createStore(
+              reducers,
+              {},
+              redux.compose(enhancers)
+            );
+          }(Redux, enhancers));
+          /** END STORE **/
+
+          /** COMPONENTS **/
+          var BrandLogo = (function createBrandLogo(react, branding) {
+            return function BrandLogo(props) {
+              var fixed = Boolean(props && props.fixed);
+              var icon = branding.appIcon
+                ? react.createElement("img", {
+                    src: branding.appIcon,
+                    alt: "",
+                    "aria-hidden": true,
+                    style: {width: "22px", height: "15px", objectFit: "contain"}
+                  })
+                : react.createElement(
+                    "svg",
+                    {width: "22px", height: "15px", viewBox: "0 0 22 15", "aria-hidden": true},
+                    react.createElement(
+                      "g",
+                      {transform: "translate(11, -3) rotate(45.000000)"},
+                      react.createElement("rect", {fill: "#535C6C", x: "0", y: "5", width: "10", height: "10"}),
+                      react.createElement("rect", {fill: "#1FBAD6", x: "5", y: "0", width: "10", height: "10"})
+                    )
+                  );
+
+              return react.createElement(
+                "div",
+                {
+                  className: fixed ? "logo-container" : "side-panel-logo",
+                  style: fixed
+                    ? {position: "fixed", zIndex: 10000, padding: "4px", display: "flex", alignItems: "center"}
+                    : {display: "flex", alignItems: "flex-start"}
+                },
+                react.createElement(
+                  "div",
+                  {style: {marginTop: fixed ? 0 : "3px"}},
+                  icon
+                ),
+                react.createElement(
+                  "div",
+                  {className: "logo__title", style: {marginLeft: "6px"}},
+                  react.createElement(
+                    "a",
+                    {
+                      className: "kepler_gl__logo logo__link",
+                      href: branding.appWebsite,
+                      target: "_blank",
+                      rel: "noopener noreferrer",
+                      style: {
+                        color: branding.appNameColor,
+                        fontFamily: "ff-clan-web-pro, 'Helvetica Neue', Helvetica, sans-serif",
+                        fontSize: "14px",
+                        fontWeight: 600,
+                        letterSpacing: "1.17px",
+                        textDecoration: "none"
+                      }
+                    },
+                    react.createElement("span", {style: {color: branding.appNameColor}}, branding.appName)
+                  ),
+                  !fixed && props && props.version
+                    ? react.createElement(
+                        "div",
+                        {
+                          className: "logo__version",
+                          style: {fontSize: "10px", color: "#a0a7b4", letterSpacing: "0.83px", lineHeight: "14px"}
+                        },
+                        props.version
+                      )
+                    : null
+                )
+              );
+            };
+          }(React, branding));
+
+          /** Custom map control factory to restore export editing and chart display. **/
+          var CustomMapControlFactory = (function createCustomMapControl(react, keplerGl) {
+            var EffectControlFactory = keplerGl.EffectControlFactory;
+            var EffectManagerFactory = keplerGl.EffectManagerFactory;
+            var AnnotationControlFactory = keplerGl.AnnotationControlFactory;
+            var AnnotationManagerFactory = keplerGl.AnnotationManagerFactory;
+            var ChartControlFactory = keplerGl.ChartControlFactory;
+            var ChartManagerFactory = keplerGl.ChartManagerFactory;
+            var MapControlFactory = keplerGl.MapControlFactory;
+
+            if (
+              !EffectControlFactory ||
+              !EffectManagerFactory ||
+              !AnnotationControlFactory ||
+              !AnnotationManagerFactory ||
+              !ChartControlFactory ||
+              !ChartManagerFactory ||
+              !MapControlFactory
+            ) {
+              console.warn('kepler.gl: Export control factories not available, skipping control injection');
+              return null;
+            }
+
+            function ExportMapControlFactory(
+              EffectControl,
+              EffectManager,
+              AnnotationControl,
+              AnnotationManager,
+              ChartControl,
+              ChartManager
+            ) {
+              var args = Array.prototype.slice.call(arguments, 6);
+              var MapControl = MapControlFactory.apply(null, args);
+              var defaultActionComponents = MapControl.defaultActionComponents || [];
+
+              var ExportMapControl = function ExportMapControl(props) {
+                var readOnly = Boolean(props.readOnly);
+                var mapControls = props.mapControls || {};
+                var charts = props.charts || [];
+                var actionComponents = defaultActionComponents.filter(function(ActionComponent) {
+                  return !readOnly || ActionComponent !== AnnotationControl;
+                });
+                if (!readOnly) {
+                  actionComponents = actionComponents.concat([ChartControl, EffectControl]);
+                }
+                var showEffects = !readOnly && Boolean(mapControls.effect && mapControls.effect.active);
+                var showAnnotations = !readOnly && Boolean(mapControls.annotation && mapControls.annotation.active);
+                var showChartPanel = !readOnly && Boolean(mapControls.chart && mapControls.chart.active);
+                var hasPinnedCharts = charts.some(function(chart) { return chart.pinned !== false; });
+                var showCharts = readOnly ? charts.length > 0 : showChartPanel || hasPinnedCharts;
+                var rightPanelVisible = showEffects || showAnnotations || showCharts;
+                return react.createElement(
+                  'div',
+                  {style: {
+                    position: 'absolute',
+                    display: 'flex',
+                    top: (props.top || 0) + 'px',
+                    right: 0,
+                    zIndex: 1,
+                    maxHeight: '100%',
+                    pointerEvents: 'none'
+                  }},
+                  react.createElement(
+                    'div',
+                    {style: {position: 'relative', pointerEvents: 'all'}},
+                    react.createElement(MapControl, Object.assign({}, props, {top: 0, actionComponents: actionComponents}))
+                  ),
+                  rightPanelVisible
+                    ? react.createElement('div', {
+                        style: {
+                          maxHeight: '100%',
+                          overflow: 'hidden',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          pointerEvents: 'all',
+                          marginTop: '10px'
+                        }
+                      },
+                      showAnnotations ? react.createElement(AnnotationManager, null) : null,
+                      showCharts ? react.createElement(ChartManager, {
+                        panelActive: showChartPanel,
+                        isExport: readOnly
+                      }) : null,
+                      showEffects ? react.createElement(EffectManager, null) : null
+                      )
+                    : null
+                );
+              };
+
+              return ExportMapControl;
+            }
+            ExportMapControlFactory.deps = [
+              EffectControlFactory,
+              EffectManagerFactory,
+              AnnotationControlFactory,
+              AnnotationManagerFactory,
+              ChartControlFactory,
+              ChartManagerFactory
+            ].concat(MapControlFactory.deps);
+
+            return [MapControlFactory, ExportMapControlFactory];
+          }(React, KeplerGl));
+
+          var CustomPanelHeaderFactory = (function createCustomPanelHeader(react, keplerGl, BrandLogo) {
+            var PanelHeaderFactory = keplerGl.PanelHeaderFactory;
+            if (!PanelHeaderFactory) {
+              console.warn('kepler.gl: Panel header factory not available, skipping branding injection');
+              return null;
+            }
+
+            function ExportPanelHeaderFactory() {
+              var PanelHeader = PanelHeaderFactory.apply(null, arguments);
+              return function ExportPanelHeader(props) {
+                return react.createElement(
+                  PanelHeader,
+                  Object.assign({}, props, {logoComponent: BrandLogo})
+                );
+              };
+            }
+            ExportPanelHeaderFactory.deps = PanelHeaderFactory.deps;
+            return [PanelHeaderFactory, ExportPanelHeaderFactory];
+          }(React, KeplerGl, BrandLogo));
+
+          var CustomFactories = [CustomMapControlFactory, CustomPanelHeaderFactory].filter(Boolean);
+          var KeplerGlComponent = CustomFactories.length
+            ? KeplerGl.injectComponents(CustomFactories)
+            : KeplerGl.KeplerGl;
+
+          var KeplerElement = (function makeKeplerElement(react, keplerGl, mapboxToken, branding, BrandLogo) {
+            // Deck can draw at the canvas's intrinsic 300 x 150 size before its first resize.
+            // Wait for each map's CSS dimensions so the browser never stretches that frame.
+            const sizedDecks = new WeakSet();
+            const deckGlProps = {
+              layerFilter: function({layer}) {
+                const deck = layer.context.deck;
+                if (!deck || sizedDecks.has(deck)) return true;
+                const canvas = deck.getCanvas();
+                if (canvas?.clientWidth === undefined) return true;
+                const {clientWidth, clientHeight} = canvas;
+                if (!clientWidth || !clientHeight) return false;
+                const fitsCanvas = (width, height) => {
+                  // Client dimensions round fractional CSS pixels, e.g. in a split view.
+                  const matches = (w, h) => w > 0 && h > 0 &&
+                    Math.abs(width - w) <= 1 && Math.abs(height - h) <= 1;
+                  if (matches(clientWidth, clientHeight)) return true;
+                  // ResizeObserver reports the content box in inline/block order.
+                  const style = canvas.ownerDocument.defaultView.getComputedStyle(canvas);
+                  const w = clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+                  const h = clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+                  return matches(w, h) || (/^(vertical|sideways)-/.test(style.writingMode) && matches(h, w));
+                };
+                if (!fitsCanvas(deck.width, deck.height)) return false;
+                // Older Deck can report a ready viewport before its intrinsic buffer resizes.
+                if (canvas.width === 300 && canvas.height === 150) {
+                  const size = deck.device?.canvasContext?.getCSSSize?.();
+                  if (size && !fitsCanvas(...size)) return false;
+                }
+                sizedDecks.add(deck);
+                return true;
+              }
+            };
+            return function App(dimensions) {
+              // Remove the loading overlay after the first render is painted.
+              // useEffect fires post-commit, so this is safe under React 19's
+              // concurrent renderer — the map is visible before the overlay goes away.
+              react.useEffect(function removeLoadScreen() {
+                var loadScreen = document.getElementById('kepler-load-screen');
+                if (loadScreen) loadScreen.remove();
+              }, []);
+              return react.createElement(
+                'div',
+                {style: {position: 'absolute', left: 0, width: '100%', height: '100%'}},
+                react.createElement(BrandLogo, {fixed: true}),
+                react.createElement(KeplerGlComponent, {
+                  mapboxApiAccessToken: mapboxToken,
+                  id: "map",
+                  mint: false,
+                  deckGlProps,
+                  width: dimensions.width,
+                  height: dimensions.height,
+                  appName: branding.appName,
+                  appWebsite: branding.appWebsite
+                })
+              )
+            }
+          }(React, KeplerGl, MAPBOX_TOKEN, branding, BrandLogo));
+
+          /**
+           * Customize map.
+           * In the following section you can use the store object to dispatch Kepler.gl actions
+           * to add new data and customize behavior
+           */
+          (function customize(keplerGl, store) {
+            const datasets = [{"version":"v1","data":{"id":"bpvd92","label":"navettes_hk_2021_en.csv","color":[143,47,191],"allData":[[2021,"Central and Western","Central and Western",44018,22.274973375430378,114.14645951478336,22.274973375430378,114.14645951478336],[2021,"Central and Western","Wan Chai",16289,22.269688203524836,114.18294398918725,22.274973375430378,114.14645951478336],[2021,"Central and Western","Eastern",35603,22.271726157504606,114.22235830237523,22.274973375430378,114.14645951478336],[2021,"Central and Western","Southern",20941,22.23976041535571,114.20063320142293,22.274973375430378,114.14645951478336],[2021,"Central and Western","Yau Tsim Mong",16683,22.309693721109664,114.16865789501561,22.274973375430378,114.14645951478336],[2021,"Central and Western","Sham Shui Po",15541,22.333796115677618,114.15499623874652,22.274973375430378,114.14645951478336],[2021,"Central and Western","Kowloon City",16256,22.323293892174004,114.18805719019927,22.274973375430378,114.14645951478336],[2021,"Central and Western","Wong Tai Sin",11947,22.344022203788835,114.2041791142936,22.274973375430378,114.14645951478336],[2021,"Central and Western","Kwun Tong",18528,22.31547339150502,114.22607835141487,22.274973375430378,114.14645951478336],[2021,"Central and Western","Kwai Tsing",14384,22.349483763195245,114.11706107609531,22.274973375430378,114.14645951478336],[2021,"Central and Western","Tsuen Wan",12551,22.373449525869017,114.08959749466005,22.274973375430378,114.14645951478336],[2021,"Central and Western","Tuen Mun",10864,22.39518817085559,113.9780828303573,22.274973375430378,114.14645951478336],[2021,"Central and Western","Yuen Long",16386,22.450392387027783,114.04930297819385,22.274973375430378,114.14645951478336],[2021,"Central and Western","North",4918,22.514896103895264,114.18413694417315,22.274973375430378,114.14645951478336],[2021,"Central and Western","Tai Po",6970,22.453077114117114,114.23860824824985,22.274973375430378,114.14645951478336],[2021,"Central and Western","Sha Tin",20203,22.386735543062198,114.19983196822305,22.274973375430378,114.14645951478336],[2021,"Central and Western","Sai Kung",21844,22.35832011157323,114.30629928696251,22.274973375430378,114.14645951478336],[2021,"Central and Western","Islands",10602,22.252864114079813,113.96584486350436,22.274973375430378,114.14645951478336],[2021,"Wan Chai","Central and Western",12052,22.274973375430378,114.14645951478336,22.269688203524836,114.18294398918725],[2021,"Wan Chai","Wan Chai",17426,22.269688203524836,114.18294398918725,22.269688203524836,114.18294398918725],[2021,"Wan Chai","Eastern",31036,22.271726157504606,114.22235830237523,22.269688203524836,114.18294398918725],[2021,"Wan Chai","Southern",14133,22.23976041535571,114.20063320142293,22.269688203524836,114.18294398918725],[2021,"Wan Chai","Yau Tsim Mong",9637,22.309693721109664,114.16865789501561,22.269688203524836,114.18294398918725],[2021,"Wan Chai","Sham Shui Po",10683,22.333796115677618,114.15499623874652,22.269688203524836,114.18294398918725],[2021,"Wan Chai","Kowloon City",12004,22.323293892174004,114.18805719019927,22.269688203524836,114.18294398918725],[2021,"Wan Chai","Wong Tai Sin",10110,22.344022203788835,114.2041791142936,22.269688203524836,114.18294398918725],[2021,"Wan Chai","Kwun Tong",19307,22.31547339150502,114.22607835141487,22.269688203524836,114.18294398918725],[2021,"Wan Chai","Kwai Tsing",9431,22.349483763195245,114.11706107609531,22.269688203524836,114.18294398918725],[2021,"Wan Chai","Tsuen Wan",7597,22.373449525869017,114.08959749466005,22.269688203524836,114.18294398918725],[2021,"Wan Chai","Tuen Mun",8144,22.39518817085559,113.9780828303573,22.269688203524836,114.18294398918725],[2021,"Wan Chai","Yuen Long",11553,22.450392387027783,114.04930297819385,22.269688203524836,114.18294398918725],[2021,"Wan Chai","North",4225,22.514896103895264,114.18413694417315,22.269688203524836,114.18294398918725],[2021,"Wan Chai","Tai Po",5613,22.453077114117114,114.23860824824985,22.269688203524836,114.18294398918725],[2021,"Wan Chai","Sha Tin",14981,22.386735543062198,114.19983196822305,22.269688203524836,114.18294398918725],[2021,"Wan Chai","Sai Kung",18153,22.35832011157323,114.30629928696251,22.269688203524836,114.18294398918725],[2021,"Wan Chai","Islands",5769,22.252864114079813,113.96584486350436,22.269688203524836,114.18294398918725],[2021,"Eastern","Central and Western",7867,22.274973375430378,114.14645951478336,22.271726157504606,114.22235830237523],[2021,"Eastern","Wan Chai",7765,22.269688203524836,114.18294398918725,22.271726157504606,114.22235830237523],[2021,"Eastern","Eastern",57396,22.271726157504606,114.22235830237523,22.271726157504606,114.22235830237523],[2021,"Eastern","Southern",8291,22.23976041535571,114.20063320142293,22.271726157504606,114.22235830237523],[2021,"Eastern","Yau Tsim Mong",5860,22.309693721109664,114.16865789501561,22.271726157504606,114.22235830237523],[2021,"Eastern","Sham Shui Po",6794,22.333796115677618,114.15499623874652,22.271726157504606,114.22235830237523],[2021,"Eastern","Kowloon City",8417,22.323293892174004,114.18805719019927,22.271726157504606,114.22235830237523],[2021,"Eastern","Wong Tai Sin",7498,22.344022203788835,114.2041791142936,22.271726157504606,114.22235830237523],[2021,"Eastern","Kwun Tong",17658,22.31547339150502,114.22607835141487,22.271726157504606,114.22235830237523],[2021,"Eastern","Kwai Tsing",5726,22.349483763195245,114.11706107609531,22.271726157504606,114.22235830237523],[2021,"Eastern","Tsuen Wan",5226,22.373449525869017,114.08959749466005,22.271726157504606,114.22235830237523],[2021,"Eastern","Tuen Mun",4582,22.39518817085559,113.9780828303573,22.271726157504606,114.22235830237523],[2021,"Eastern","Yuen Long",5959,22.450392387027783,114.04930297819385,22.271726157504606,114.22235830237523],[2021,"Eastern","North",2395,22.514896103895264,114.18413694417315,22.271726157504606,114.22235830237523],[2021,"Eastern","Tai Po",3924,22.453077114117114,114.23860824824985,22.271726157504606,114.22235830237523],[2021,"Eastern","Sha Tin",10129,22.386735543062198,114.19983196822305,22.271726157504606,114.22235830237523],[2021,"Eastern","Sai Kung",18891,22.35832011157323,114.30629928696251,22.271726157504606,114.22235830237523],[2021,"Eastern","Islands",2430,22.252864114079813,113.96584486350436,22.271726157504606,114.22235830237523],[2021,"Southern","Central and Western",5943,22.274973375430378,114.14645951478336,22.23976041535571,114.20063320142293],[2021,"Southern","Wan Chai",2857,22.269688203524836,114.18294398918725,22.23976041535571,114.20063320142293],[2021,"Southern","Eastern",8496,22.271726157504606,114.22235830237523,22.23976041535571,114.20063320142293],[2021,"Southern","Southern",27579,22.23976041535571,114.20063320142293,22.23976041535571,114.20063320142293],[2021,"Southern","Yau Tsim Mong",2034,22.309693721109664,114.16865789501561,22.23976041535571,114.20063320142293],[2021,"Southern","Sham Shui Po",2855,22.333796115677618,114.15499623874652,22.23976041535571,114.20063320142293],[2021,"Southern","Kowloon City",2567,22.323293892174004,114.18805719019927,22.23976041535571,114.20063320142293],[2021,"Southern","Wong Tai Sin",2372,22.344022203788835,114.2041791142936,22.23976041535571,114.20063320142293],[2021,"Southern","Kwun Tong",4326,22.31547339150502,114.22607835141487,22.23976041535571,114.20063320142293],[2021,"Southern","Kwai Tsing",2448,22.349483763195245,114.11706107609531,22.23976041535571,114.20063320142293],[2021,"Southern","Tsuen Wan",2054,22.373449525869017,114.08959749466005,22.23976041535571,114.20063320142293],[2021,"Southern","Tuen Mun",1987,22.39518817085559,113.9780828303573,22.23976041535571,114.20063320142293],[2021,"Southern","Yuen Long",2940,22.450392387027783,114.04930297819385,22.23976041535571,114.20063320142293],[2021,"Southern","North",1031,22.514896103895264,114.18413694417315,22.23976041535571,114.20063320142293],[2021,"Southern","Tai Po",919,22.453077114117114,114.23860824824985,22.23976041535571,114.20063320142293],[2021,"Southern","Sha Tin",3510,22.386735543062198,114.19983196822305,22.23976041535571,114.20063320142293],[2021,"Southern","Sai Kung",4697,22.35832011157323,114.30629928696251,22.23976041535571,114.20063320142293],[2021,"Southern","Islands",1752,22.252864114079813,113.96584486350436,22.23976041535571,114.20063320142293],[2021,"Yau Tsim Mong","Central and Western",7280,22.274973375430378,114.14645951478336,22.309693721109664,114.16865789501561],[2021,"Yau Tsim Mong","Wan Chai",3908,22.269688203524836,114.18294398918725,22.309693721109664,114.16865789501561],[2021,"Yau Tsim Mong","Eastern",13550,22.271726157504606,114.22235830237523,22.309693721109664,114.16865789501561],[2021,"Yau Tsim Mong","Southern",6396,22.23976041535571,114.20063320142293,22.309693721109664,114.16865789501561],[2021,"Yau Tsim Mong","Yau Tsim Mong",37703,22.309693721109664,114.16865789501561,22.309693721109664,114.16865789501561],[2021,"Yau Tsim Mong","Sham Shui Po",24374,22.333796115677618,114.15499623874652,22.309693721109664,114.16865789501561],[2021,"Yau Tsim Mong","Kowloon City",23263,22.323293892174004,114.18805719019927,22.309693721109664,114.16865789501561],[2021,"Yau Tsim Mong","Wong Tai Sin",19836,22.344022203788835,114.2041791142936,22.309693721109664,114.16865789501561],[2021,"Yau Tsim Mong","Kwun Tong",26300,22.31547339150502,114.22607835141487,22.309693721109664,114.16865789501561],[2021,"Yau Tsim Mong","Kwai Tsing",18544,22.349483763195245,114.11706107609531,22.309693721109664,114.16865789501561],[2021,"Yau Tsim Mong","Tsuen Wan",12344,22.373449525869017,114.08959749466005,22.309693721109664,114.16865789501561],[2021,"Yau Tsim Mong","Tuen Mun",15405,22.39518817085559,113.9780828303573,22.309693721109664,114.16865789501561],[2021,"Yau Tsim Mong","Yuen Long",22531,22.450392387027783,114.04930297819385,22.309693721109664,114.16865789501561],[2021,"Yau Tsim Mong","North",9668,22.514896103895264,114.18413694417315,22.309693721109664,114.16865789501561],[2021,"Yau Tsim Mong","Tai Po",11341,22.453077114117114,114.23860824824985,22.309693721109664,114.16865789501561],[2021,"Yau Tsim Mong","Sha Tin",28161,22.386735543062198,114.19983196822305,22.309693721109664,114.16865789501561],[2021,"Yau Tsim Mong","Sai Kung",18946,22.35832011157323,114.30629928696251,22.309693721109664,114.16865789501561],[2021,"Yau Tsim Mong","Islands",6300,22.252864114079813,113.96584486350436,22.309693721109664,114.16865789501561],[2021,"Sham Shui Po","Central and Western",2740,22.274973375430378,114.14645951478336,22.333796115677618,114.15499623874652],[2021,"Sham Shui Po","Wan Chai",1282,22.269688203524836,114.18294398918725,22.333796115677618,114.15499623874652],[2021,"Sham Shui Po","Eastern",4745,22.271726157504606,114.22235830237523,22.333796115677618,114.15499623874652],[2021,"Sham Shui Po","Southern",2413,22.23976041535571,114.20063320142293,22.333796115677618,114.15499623874652],[2021,"Sham Shui Po","Yau Tsim Mong",7025,22.309693721109664,114.16865789501561,22.333796115677618,114.15499623874652],[2021,"Sham Shui Po","Sham Shui Po",28787,22.333796115677618,114.15499623874652,22.333796115677618,114.15499623874652],[2021,"Sham Shui Po","Kowloon City",7436,22.323293892174004,114.18805719019927,22.333796115677618,114.15499623874652],[2021,"Sham Shui Po","Wong Tai Sin",8624,22.344022203788835,114.2041791142936,22.333796115677618,114.15499623874652],[2021,"Sham Shui Po","Kwun Tong",11160,22.31547339150502,114.22607835141487,22.333796115677618,114.15499623874652],[2021,"Sham Shui Po","Kwai Tsing",12739,22.349483763195245,114.11706107609531,22.333796115677618,114.15499623874652],[2021,"Sham Shui Po","Tsuen Wan",7759,22.373449525869017,114.08959749466005,22.333796115677618,114.15499623874652],[2021,"Sham Shui Po","Tuen Mun",9670,22.39518817085559,113.9780828303573,22.333796115677618,114.15499623874652],[2021,"Sham Shui Po","Yuen Long",11485,22.450392387027783,114.04930297819385,22.333796115677618,114.15499623874652],[2021,"Sham Shui Po","North",4138,22.514896103895264,114.18413694417315,22.333796115677618,114.15499623874652],[2021,"Sham Shui Po","Tai Po",5329,22.453077114117114,114.23860824824985,22.333796115677618,114.15499623874652],[2021,"Sham Shui Po","Sha Tin",12394,22.386735543062198,114.19983196822305,22.333796115677618,114.15499623874652],[2021,"Sham Shui Po","Sai Kung",7250,22.35832011157323,114.30629928696251,22.333796115677618,114.15499623874652],[2021,"Sham Shui Po","Islands",2824,22.252864114079813,113.96584486350436,22.333796115677618,114.15499623874652],[2021,"Kowloon City","Central and Western",1986,22.274973375430378,114.14645951478336,22.323293892174004,114.18805719019927],[2021,"Kowloon City","Wan Chai",1442,22.269688203524836,114.18294398918725,22.323293892174004,114.18805719019927],[2021,"Kowloon City","Eastern",5336,22.271726157504606,114.22235830237523,22.323293892174004,114.18805719019927],[2021,"Kowloon City","Southern",1980,22.23976041535571,114.20063320142293,22.323293892174004,114.18805719019927],[2021,"Kowloon City","Yau Tsim Mong",5948,22.309693721109664,114.16865789501561,22.323293892174004,114.18805719019927],[2021,"Kowloon City","Sham Shui Po",7736,22.333796115677618,114.15499623874652,22.323293892174004,114.18805719019927],[2021,"Kowloon City","Kowloon City",25835,22.323293892174004,114.18805719019927,22.323293892174004,114.18805719019927],[2021,"Kowloon City","Wong Tai Sin",12173,22.344022203788835,114.2041791142936,22.323293892174004,114.18805719019927],[2021,"Kowloon City","Kwun Tong",13919,22.31547339150502,114.22607835141487,22.323293892174004,114.18805719019927],[2021,"Kowloon City","Kwai Tsing",5691,22.349483763195245,114.11706107609531,22.323293892174004,114.18805719019927],[2021,"Kowloon City","Tsuen Wan",4398,22.373449525869017,114.08959749466005,22.323293892174004,114.18805719019927],[2021,"Kowloon City","Tuen Mun",4893,22.39518817085559,113.9780828303573,22.323293892174004,114.18805719019927],[2021,"Kowloon City","Yuen Long",7099,22.450392387027783,114.04930297819385,22.323293892174004,114.18805719019927],[2021,"Kowloon City","North",3637,22.514896103895264,114.18413694417315,22.323293892174004,114.18805719019927],[2021,"Kowloon City","Tai Po",4934,22.453077114117114,114.23860824824985,22.323293892174004,114.18805719019927],[2021,"Kowloon City","Sha Tin",12386,22.386735543062198,114.19983196822305,22.323293892174004,114.18805719019927],[2021,"Kowloon City","Sai Kung",9328,22.35832011157323,114.30629928696251,22.323293892174004,114.18805719019927],[2021,"Kowloon City","Islands",1501,22.252864114079813,113.96584486350436,22.323293892174004,114.18805719019927],[2021,"Wong Tai Sin","Central and Western",368,22.274973375430378,114.14645951478336,22.344022203788835,114.2041791142936],[2021,"Wong Tai Sin","Wan Chai",456,22.269688203524836,114.18294398918725,22.344022203788835,114.2041791142936],[2021,"Wong Tai Sin","Eastern",1862,22.271726157504606,114.22235830237523,22.344022203788835,114.2041791142936],[2021,"Wong Tai Sin","Southern",617,22.23976041535571,114.20063320142293,22.344022203788835,114.2041791142936],[2021,"Wong Tai Sin","Yau Tsim Mong",2154,22.309693721109664,114.16865789501561,22.344022203788835,114.2041791142936],[2021,"Wong Tai Sin","Sham Shui Po",2996,22.333796115677618,114.15499623874652,22.344022203788835,114.2041791142936],[2021,"Wong Tai Sin","Kowloon City",4488,22.323293892174004,114.18805719019927,22.344022203788835,114.2041791142936],[2021,"Wong Tai Sin","Wong Tai Sin",18584,22.344022203788835,114.2041791142936,22.344022203788835,114.2041791142936],[2021,"Wong Tai Sin","Kwun Tong",8009,22.31547339150502,114.22607835141487,22.344022203788835,114.2041791142936],[2021,"Wong Tai Sin","Kwai Tsing",2522,22.349483763195245,114.11706107609531,22.344022203788835,114.2041791142936],[2021,"Wong Tai Sin","Tsuen Wan",1629,22.373449525869017,114.08959749466005,22.344022203788835,114.2041791142936],[2021,"Wong Tai Sin","Tuen Mun",1978,22.39518817085559,113.9780828303573,22.344022203788835,114.2041791142936],[2021,"Wong Tai Sin","Yuen Long",1926,22.450392387027783,114.04930297819385,22.344022203788835,114.2041791142936],[2021,"Wong Tai Sin","North",1578,22.514896103895264,114.18413694417315,22.344022203788835,114.2041791142936],[2021,"Wong Tai Sin","Tai Po",1520,22.453077114117114,114.23860824824985,22.344022203788835,114.2041791142936],[2021,"Wong Tai Sin","Sha Tin",6501,22.386735543062198,114.19983196822305,22.344022203788835,114.2041791142936],[2021,"Wong Tai Sin","Sai Kung",5389,22.35832011157323,114.30629928696251,22.344022203788835,114.2041791142936],[2021,"Wong Tai Sin","Islands",473,22.252864114079813,113.96584486350436,22.344022203788835,114.2041791142936],[2021,"Kwun Tong","Central and Western",4542,22.274973375430378,114.14645951478336,22.31547339150502,114.22607835141487],[2021,"Kwun Tong","Wan Chai",3671,22.269688203524836,114.18294398918725,22.31547339150502,114.22607835141487],[2021,"Kwun Tong","Eastern",18333,22.271726157504606,114.22235830237523,22.31547339150502,114.22607835141487],[2021,"Kwun Tong","Southern",5151,22.23976041535571,114.20063320142293,22.31547339150502,114.22607835141487],[2021,"Kwun Tong","Yau Tsim Mong",8534,22.309693721109664,114.16865789501561,22.31547339150502,114.22607835141487],[2021,"Kwun Tong","Sham Shui Po",12634,22.333796115677618,114.15499623874652,22.31547339150502,114.22607835141487],[2021,"Kwun Tong","Kowloon City",18533,22.323293892174004,114.18805719019927,22.31547339150502,114.22607835141487],[2021,"Kwun Tong","Wong Tai Sin",21991,22.344022203788835,114.2041791142936,22.31547339150502,114.22607835141487],[2021,"Kwun Tong","Kwun Tong",67168,22.31547339150502,114.22607835141487,22.31547339150502,114.22607835141487],[2021,"Kwun Tong","Kwai Tsing",11847,22.349483763195245,114.11706107609531,22.31547339150502,114.22607835141487],[2021,"Kwun Tong","Tsuen Wan",8522,22.373449525869017,114.08959749466005,22.31547339150502,114.22607835141487],[2021,"Kwun Tong","Tuen Mun",10041,22.39518817085559,113.9780828303573,22.31547339150502,114.22607835141487],[2021,"Kwun Tong","Yuen Long",13453,22.450392387027783,114.04930297819385,22.31547339150502,114.22607835141487],[2021,"Kwun Tong","North",7174,22.514896103895264,114.18413694417315,22.31547339150502,114.22607835141487],[2021,"Kwun Tong","Tai Po",10681,22.453077114117114,114.23860824824985,22.31547339150502,114.22607835141487],[2021,"Kwun Tong","Sha Tin",26190,22.386735543062198,114.19983196822305,22.31547339150502,114.22607835141487],[2021,"Kwun Tong","Sai Kung",35697,22.35832011157323,114.30629928696251,22.31547339150502,114.22607835141487],[2021,"Kwun Tong","Islands",2913,22.252864114079813,113.96584486350436,22.31547339150502,114.22607835141487],[2021,"Tsuen Wan New Town - Tsuen Wan area","Central and Western",971,22.274973375430378,114.14645951478336,22.372643064582434,114.09505532615898],[2021,"Tsuen Wan New Town - Tsuen Wan area","Wan Chai",400,22.269688203524836,114.18294398918725,22.372643064582434,114.09505532615898],[2021,"Tsuen Wan New Town - Tsuen Wan area","Eastern",2130,22.271726157504606,114.22235830237523,22.372643064582434,114.09505532615898],[2021,"Tsuen Wan New Town - Tsuen Wan area","Southern",994,22.23976041535571,114.20063320142293,22.372643064582434,114.09505532615898],[2021,"Tsuen Wan New Town - Tsuen Wan area","Yau Tsim Mong",3521,22.309693721109664,114.16865789501561,22.372643064582434,114.09505532615898],[2021,"Tsuen Wan New Town - Tsuen Wan area","Sham Shui Po",5064,22.333796115677618,114.15499623874652,22.372643064582434,114.09505532615898],[2021,"Tsuen Wan New Town - Tsuen Wan area","Kowloon City",2563,22.323293892174004,114.18805719019927,22.372643064582434,114.09505532615898],[2021,"Tsuen Wan New Town - Tsuen Wan area","Wong Tai Sin",2991,22.344022203788835,114.2041791142936,22.372643064582434,114.09505532615898],[2021,"Tsuen Wan New Town - Tsuen Wan area","Kwun Tong",3239,22.31547339150502,114.22607835141487,22.372643064582434,114.09505532615898],[2021,"Tsuen Wan New Town - Tsuen Wan area","Kwai Tsing",17227,22.349483763195245,114.11706107609531,22.372643064582434,114.09505532615898],[2021,"Tsuen Wan New Town - Tsuen Wan area","Tsuen Wan",24308,22.373449525869017,114.08959749466005,22.372643064582434,114.09505532615898],[2021,"Tsuen Wan New Town - Tsuen Wan area","Tuen Mun",11816,22.39518817085559,113.9780828303573,22.372643064582434,114.09505532615898],[2021,"Tsuen Wan New Town - Tsuen Wan area","Yuen Long",12261,22.450392387027783,114.04930297819385,22.372643064582434,114.09505532615898],[2021,"Tsuen Wan New Town - Tsuen Wan area","North",2185,22.514896103895264,114.18413694417315,22.372643064582434,114.09505532615898],[2021,"Tsuen Wan New Town - Tsuen Wan area","Tai Po",2601,22.453077114117114,114.23860824824985,22.372643064582434,114.09505532615898],[2021,"Tsuen Wan New Town - Tsuen Wan area","Sha Tin",7160,22.386735543062198,114.19983196822305,22.372643064582434,114.09505532615898],[2021,"Tsuen Wan New Town - Tsuen Wan area","Sai Kung",2590,22.35832011157323,114.30629928696251,22.372643064582434,114.09505532615898],[2021,"Tsuen Wan New Town - Tsuen Wan area","Islands",1885,22.252864114079813,113.96584486350436,22.372643064582434,114.09505532615898],[2021,"Tsuen Wan New Town - Kwai Chung area","Central and Western",1433,22.274973375430378,114.14645951478336,22.353294706980293,114.13237549453494],[2021,"Tsuen Wan New Town - Kwai Chung area","Wan Chai",1000,22.269688203524836,114.18294398918725,22.353294706980293,114.13237549453494],[2021,"Tsuen Wan New Town - Kwai Chung area","Eastern",3611,22.271726157504606,114.22235830237523,22.353294706980293,114.13237549453494],[2021,"Tsuen Wan New Town - Kwai Chung area","Southern",1560,22.23976041535571,114.20063320142293,22.353294706980293,114.13237549453494],[2021,"Tsuen Wan New Town - Kwai Chung area","Yau Tsim Mong",4115,22.309693721109664,114.16865789501561,22.353294706980293,114.13237549453494],[2021,"Tsuen Wan New Town - Kwai Chung area","Sham Shui Po",8937,22.333796115677618,114.15499623874652,22.353294706980293,114.13237549453494],[2021,"Tsuen Wan New Town - Kwai Chung area","Kowloon City",4908,22.323293892174004,114.18805719019927,22.353294706980293,114.13237549453494],[2021,"Tsuen Wan New Town - Kwai Chung area","Wong Tai Sin",5725,22.344022203788835,114.2041791142936,22.353294706980293,114.13237549453494],[2021,"Tsuen Wan New Town - Kwai Chung area","Kwun Tong",7347,22.31547339150502,114.22607835141487,22.353294706980293,114.13237549453494],[2021,"Tsuen Wan New Town - Kwai Chung area","Kwai Tsing",34890,22.349483763195245,114.11706107609531,22.353294706980293,114.13237549453494],[2021,"Tsuen Wan New Town - Kwai Chung area","Tsuen Wan",13076,22.373449525869017,114.08959749466005,22.353294706980293,114.13237549453494],[2021,"Tsuen Wan New Town - Kwai Chung area","Tuen Mun",12318,22.39518817085559,113.9780828303573,22.353294706980293,114.13237549453494],[2021,"Tsuen Wan New Town - Kwai Chung area","Yuen Long",12345,22.450392387027783,114.04930297819385,22.353294706980293,114.13237549453494],[2021,"Tsuen Wan New Town - Kwai Chung area","North",2691,22.514896103895264,114.18413694417315,22.353294706980293,114.13237549453494],[2021,"Tsuen Wan New Town - Kwai Chung area","Tai Po",3905,22.453077114117114,114.23860824824985,22.353294706980293,114.13237549453494],[2021,"Tsuen Wan New Town - Kwai Chung area","Sha Tin",10573,22.386735543062198,114.19983196822305,22.353294706980293,114.13237549453494],[2021,"Tsuen Wan New Town - Kwai Chung area","Sai Kung",4487,22.35832011157323,114.30629928696251,22.353294706980293,114.13237549453494],[2021,"Tsuen Wan New Town - Kwai Chung area","Islands",2339,22.252864114079813,113.96584486350436,22.353294706980293,114.13237549453494],[2021,"Tsuen Wan New Town - Tsing Yi area","Central and Western",242,22.274973375430378,114.14645951478336,22.345384170643978,114.09930095347386],[2021,"Tsuen Wan New Town - Tsing Yi area","Wan Chai",48,22.269688203524836,114.18294398918725,22.345384170643978,114.09930095347386],[2021,"Tsuen Wan New Town - Tsing Yi area","Eastern",490,22.271726157504606,114.22235830237523,22.345384170643978,114.09930095347386],[2021,"Tsuen Wan New Town - Tsing Yi area","Southern",194,22.23976041535571,114.20063320142293,22.345384170643978,114.09930095347386],[2021,"Tsuen Wan New Town - Tsing Yi area","Yau Tsim Mong",785,22.309693721109664,114.16865789501561,22.345384170643978,114.09930095347386],[2021,"Tsuen Wan New Town - Tsing Yi area","Sham Shui Po",1453,22.333796115677618,114.15499623874652,22.345384170643978,114.09930095347386],[2021,"Tsuen Wan New Town - Tsing Yi area","Kowloon City",535,22.323293892174004,114.18805719019927,22.345384170643978,114.09930095347386],[2021,"Tsuen Wan New Town - Tsing Yi area","Wong Tai Sin",874,22.344022203788835,114.2041791142936,22.345384170643978,114.09930095347386],[2021,"Tsuen Wan New Town - Tsing Yi area","Kwun Tong",1051,22.31547339150502,114.22607835141487,22.345384170643978,114.09930095347386],[2021,"Tsuen Wan New Town - Tsing Yi area","Kwai Tsing",10185,22.349483763195245,114.11706107609531,22.345384170643978,114.09930095347386],[2021,"Tsuen Wan New Town - Tsing Yi area","Tsuen Wan",1983,22.373449525869017,114.08959749466005,22.345384170643978,114.09930095347386],[2021,"Tsuen Wan New Town - Tsing Yi area","Tuen Mun",1849,22.39518817085559,113.9780828303573,22.345384170643978,114.09930095347386],[2021,"Tsuen Wan New Town - Tsing Yi area","Yuen Long",2474,22.450392387027783,114.04930297819385,22.345384170643978,114.09930095347386],[2021,"Tsuen Wan New Town - Tsing Yi area","North",606,22.514896103895264,114.18413694417315,22.345384170643978,114.09930095347386],[2021,"Tsuen Wan New Town - Tsing Yi area","Tai Po",590,22.453077114117114,114.23860824824985,22.345384170643978,114.09930095347386],[2021,"Tsuen Wan New Town - Tsing Yi area","Sha Tin",1383,22.386735543062198,114.19983196822305,22.345384170643978,114.09930095347386],[2021,"Tsuen Wan New Town - Tsing Yi area","Sai Kung",714,22.35832011157323,114.30629928696251,22.345384170643978,114.09930095347386],[2021,"Tsuen Wan New Town - Tsing Yi area","Islands",964,22.252864114079813,113.96584486350436,22.345384170643978,114.09930095347386],[2021,"Tuen Mun New Town","Central and Western",305,22.274973375430378,114.14645951478336,22.389014527411575,113.97549473930006],[2021,"Tuen Mun New Town","Wan Chai",204,22.269688203524836,114.18294398918725,22.389014527411575,113.97549473930006],[2021,"Tuen Mun New Town","Eastern",706,22.271726157504606,114.22235830237523,22.389014527411575,113.97549473930006],[2021,"Tuen Mun New Town","Southern",267,22.23976041535571,114.20063320142293,22.389014527411575,113.97549473930006],[2021,"Tuen Mun New Town","Yau Tsim Mong",791,22.309693721109664,114.16865789501561,22.389014527411575,113.97549473930006],[2021,"Tuen Mun New Town","Sham Shui Po",1971,22.333796115677618,114.15499623874652,22.389014527411575,113.97549473930006],[2021,"Tuen Mun New Town","Kowloon City",946,22.323293892174004,114.18805719019927,22.389014527411575,113.97549473930006],[2021,"Tuen Mun New Town","Wong Tai Sin",1137,22.344022203788835,114.2041791142936,22.389014527411575,113.97549473930006],[2021,"Tuen Mun New Town","Kwun Tong",1551,22.31547339150502,114.22607835141487,22.389014527411575,113.97549473930006],[2021,"Tuen Mun New Town","Kwai Tsing",2836,22.349483763195245,114.11706107609531,22.389014527411575,113.97549473930006],[2021,"Tuen Mun New Town","Tsuen Wan",2791,22.373449525869017,114.08959749466005,22.389014527411575,113.97549473930006],[2021,"Tuen Mun New Town","Tuen Mun",53065,22.39518817085559,113.9780828303573,22.389014527411575,113.97549473930006],[2021,"Tuen Mun New Town","Yuen Long",22367,22.450392387027783,114.04930297819385,22.389014527411575,113.97549473930006],[2021,"Tuen Mun New Town","North",1764,22.514896103895264,114.18413694417315,22.389014527411575,113.97549473930006],[2021,"Tuen Mun New Town","Tai Po",1069,22.453077114117114,114.23860824824985,22.389014527411575,113.97549473930006],[2021,"Tuen Mun New Town","Sha Tin",2659,22.386735543062198,114.19983196822305,22.389014527411575,113.97549473930006],[2021,"Tuen Mun New Town","Sai Kung",808,22.35832011157323,114.30629928696251,22.389014527411575,113.97549473930006],[2021,"Tuen Mun New Town","Islands",997,22.252864114079813,113.96584486350436,22.389014527411575,113.97549473930006],[2021,"Yuen Long New Town","Central and Western",167,22.274973375430378,114.14645951478336,22.447236184074285,114.02829062522203],[2021,"Yuen Long New Town","Wan Chai",32,22.269688203524836,114.18294398918725,22.447236184074285,114.02829062522203],[2021,"Yuen Long New Town","Eastern",262,22.271726157504606,114.22235830237523,22.447236184074285,114.02829062522203],[2021,"Yuen Long New Town","Southern",137,22.23976041535571,114.20063320142293,22.447236184074285,114.02829062522203],[2021,"Yuen Long New Town","Yau Tsim Mong",246,22.309693721109664,114.16865789501561,22.447236184074285,114.02829062522203],[2021,"Yuen Long New Town","Sham Shui Po",763,22.333796115677618,114.15499623874652,22.447236184074285,114.02829062522203],[2021,"Yuen Long New Town","Kowloon City",258,22.323293892174004,114.18805719019927,22.447236184074285,114.02829062522203],[2021,"Yuen Long New Town","Wong Tai Sin",586,22.344022203788835,114.2041791142936,22.447236184074285,114.02829062522203],[2021,"Yuen Long New Town","Kwun Tong",486,22.31547339150502,114.22607835141487,22.447236184074285,114.02829062522203],[2021,"Yuen Long New Town","Kwai Tsing",1092,22.349483763195245,114.11706107609531,22.447236184074285,114.02829062522203],[2021,"Yuen Long New Town","Tsuen Wan",875,22.373449525869017,114.08959749466005,22.447236184074285,114.02829062522203],[2021,"Yuen Long New Town","Tuen Mun",6972,22.39518817085559,113.9780828303573,22.447236184074285,114.02829062522203],[2021,"Yuen Long New Town","Yuen Long",22844,22.450392387027783,114.04930297819385,22.447236184074285,114.02829062522203],[2021,"Yuen Long New Town","North",1544,22.514896103895264,114.18413694417315,22.447236184074285,114.02829062522203],[2021,"Yuen Long New Town","Tai Po",656,22.453077114117114,114.23860824824985,22.447236184074285,114.02829062522203],[2021,"Yuen Long New Town","Sha Tin",999,22.386735543062198,114.19983196822305,22.447236184074285,114.02829062522203],[2021,"Yuen Long New Town","Sai Kung",239,22.35832011157323,114.30629928696251,22.447236184074285,114.02829062522203],[2021,"Yuen Long New Town","Islands",199,22.252864114079813,113.96584486350436,22.447236184074285,114.02829062522203],[2021,"Tin Shui Wai New Town","Central and Western",33,22.274973375430378,114.14645951478336,22.461981613997548,114.00275091975269],[2021,"Tin Shui Wai New Town","Wan Chai",4,22.269688203524836,114.18294398918725,22.461981613997548,114.00275091975269],[2021,"Tin Shui Wai New Town","Eastern",108,22.271726157504606,114.22235830237523,22.461981613997548,114.00275091975269],[2021,"Tin Shui Wai New Town","Southern",173,22.23976041535571,114.20063320142293,22.461981613997548,114.00275091975269],[2021,"Tin Shui Wai New Town","Yau Tsim Mong",150,22.309693721109664,114.16865789501561,22.461981613997548,114.00275091975269],[2021,"Tin Shui Wai New Town","Sham Shui Po",589,22.333796115677618,114.15499623874652,22.461981613997548,114.00275091975269],[2021,"Tin Shui Wai New Town","Kowloon City",154,22.323293892174004,114.18805719019927,22.461981613997548,114.00275091975269],[2021,"Tin Shui Wai New Town","Wong Tai Sin",165,22.344022203788835,114.2041791142936,22.461981613997548,114.00275091975269],[2021,"Tin Shui Wai New Town","Kwun Tong",312,22.31547339150502,114.22607835141487,22.461981613997548,114.00275091975269],[2021,"Tin Shui Wai New Town","Kwai Tsing",276,22.349483763195245,114.11706107609531,22.461981613997548,114.00275091975269],[2021,"Tin Shui Wai New Town","Tsuen Wan",837,22.373449525869017,114.08959749466005,22.461981613997548,114.00275091975269],[2021,"Tin Shui Wai New Town","Tuen Mun",3306,22.39518817085559,113.9780828303573,22.461981613997548,114.00275091975269],[2021,"Tin Shui Wai New Town","Yuen Long",17652,22.450392387027783,114.04930297819385,22.461981613997548,114.00275091975269],[2021,"Tin Shui Wai New Town","North",457,22.514896103895264,114.18413694417315,22.461981613997548,114.00275091975269],[2021,"Tin Shui Wai New Town","Tai Po",264,22.453077114117114,114.23860824824985,22.461981613997548,114.00275091975269],[2021,"Tin Shui Wai New Town","Sha Tin",360,22.386735543062198,114.19983196822305,22.461981613997548,114.00275091975269],[2021,"Tin Shui Wai New Town","Sai Kung",46,22.35832011157323,114.30629928696251,22.461981613997548,114.00275091975269],[2021,"Tin Shui Wai New Town","Islands",88,22.252864114079813,113.96584486350436,22.461981613997548,114.00275091975269],[2021,"Fanling/ Sheung Shui/ Kwu Tung New Town","Central and Western",123,22.274973375430378,114.14645951478336,22.504013564831155,114.12309509095998],[2021,"Fanling/ Sheung Shui/ Kwu Tung New Town","Wan Chai",68,22.269688203524836,114.18294398918725,22.504013564831155,114.12309509095998],[2021,"Fanling/ Sheung Shui/ Kwu Tung New Town","Eastern",397,22.271726157504606,114.22235830237523,22.504013564831155,114.12309509095998],[2021,"Fanling/ Sheung Shui/ Kwu Tung New Town","Southern",173,22.23976041535571,114.20063320142293,22.504013564831155,114.12309509095998],[2021,"Fanling/ Sheung Shui/ Kwu Tung New Town","Yau Tsim Mong",430,22.309693721109664,114.16865789501561,22.504013564831155,114.12309509095998],[2021,"Fanling/ Sheung Shui/ Kwu Tung New Town","Sham Shui Po",832,22.333796115677618,114.15499623874652,22.504013564831155,114.12309509095998],[2021,"Fanling/ Sheung Shui/ Kwu Tung New Town","Kowloon City",425,22.323293892174004,114.18805719019927,22.504013564831155,114.12309509095998],[2021,"Fanling/ Sheung Shui/ Kwu Tung New Town","Wong Tai Sin",851,22.344022203788835,114.2041791142936,22.504013564831155,114.12309509095998],[2021,"Fanling/ Sheung Shui/ Kwu Tung New Town","Kwun Tong",1135,22.31547339150502,114.22607835141487,22.504013564831155,114.12309509095998],[2021,"Fanling/ Sheung Shui/ Kwu Tung New Town","Kwai Tsing",812,22.349483763195245,114.11706107609531,22.504013564831155,114.12309509095998],[2021,"Fanling/ Sheung Shui/ Kwu Tung New Town","Tsuen Wan",542,22.373449525869017,114.08959749466005,22.504013564831155,114.12309509095998],[2021,"Fanling/ Sheung Shui/ Kwu Tung New Town","Tuen Mun",2890,22.39518817085559,113.9780828303573,22.504013564831155,114.12309509095998],[2021,"Fanling/ Sheung Shui/ Kwu Tung New Town","Yuen Long",5930,22.450392387027783,114.04930297819385,22.504013564831155,114.12309509095998],[2021,"Fanling/ Sheung Shui/ Kwu Tung New Town","North",23649,22.514896103895264,114.18413694417315,22.504013564831155,114.12309509095998],[2021,"Fanling/ Sheung Shui/ Kwu Tung New Town","Tai Po",3841,22.453077114117114,114.23860824824985,22.504013564831155,114.12309509095998],[2021,"Fanling/ Sheung Shui/ Kwu Tung New Town","Sha Tin",3463,22.386735543062198,114.19983196822305,22.504013564831155,114.12309509095998],[2021,"Fanling/ Sheung Shui/ Kwu Tung New Town","Sai Kung",725,22.35832011157323,114.30629928696251,22.504013564831155,114.12309509095998],[2021,"Fanling/ Sheung Shui/ Kwu Tung New Town","Islands",94,22.252864114079813,113.96584486350436,22.504013564831155,114.12309509095998],[2021,"Tai Po New Town","Central and Western",678,22.274973375430378,114.14645951478336,22.45162047854256,114.18224101398708],[2021,"Tai Po New Town","Wan Chai",439,22.269688203524836,114.18294398918725,22.45162047854256,114.18224101398708],[2021,"Tai Po New Town","Eastern",1409,22.271726157504606,114.22235830237523,22.45162047854256,114.18224101398708],[2021,"Tai Po New Town","Southern",661,22.23976041535571,114.20063320142293,22.45162047854256,114.18224101398708],[2021,"Tai Po New Town","Yau Tsim Mong",1511,22.309693721109664,114.16865789501561,22.45162047854256,114.18224101398708],[2021,"Tai Po New Town","Sham Shui Po",1808,22.333796115677618,114.15499623874652,22.45162047854256,114.18224101398708],[2021,"Tai Po New Town","Kowloon City",2173,22.323293892174004,114.18805719019927,22.45162047854256,114.18224101398708],[2021,"Tai Po New Town","Wong Tai Sin",2207,22.344022203788835,114.2041791142936,22.45162047854256,114.18224101398708],[2021,"Tai Po New Town","Kwun Tong",2747,22.31547339150502,114.22607835141487,22.45162047854256,114.18224101398708],[2021,"Tai Po New Town","Kwai Tsing",2291,22.349483763195245,114.11706107609531,22.45162047854256,114.18224101398708],[2021,"Tai Po New Town","Tsuen Wan",1988,22.373449525869017,114.08959749466005,22.45162047854256,114.18224101398708],[2021,"Tai Po New Town","Tuen Mun",2347,22.39518817085559,113.9780828303573,22.45162047854256,114.18224101398708],[2021,"Tai Po New Town","Yuen Long",4143,22.450392387027783,114.04930297819385,22.45162047854256,114.18224101398708],[2021,"Tai Po New Town","North",9692,22.514896103895264,114.18413694417315,22.45162047854256,114.18224101398708],[2021,"Tai Po New Town","Tai Po",26728,22.453077114117114,114.23860824824985,22.45162047854256,114.18224101398708],[2021,"Tai Po New Town","Sha Tin",9636,22.386735543062198,114.19983196822305,22.45162047854256,114.18224101398708],[2021,"Tai Po New Town","Sai Kung",2157,22.35832011157323,114.30629928696251,22.45162047854256,114.18224101398708],[2021,"Tai Po New Town","Islands",362,22.252864114079813,113.96584486350436,22.45162047854256,114.18224101398708],[2021,"Sha Tin New Town - Sha Tin area","Central and Western",1019,22.274973375430378,114.14645951478336,22.38811366620255,114.1938183087163],[2021,"Sha Tin New Town - Sha Tin area","Wan Chai",703,22.269688203524836,114.18294398918725,22.38811366620255,114.1938183087163],[2021,"Sha Tin New Town - Sha Tin area","Eastern",2687,22.271726157504606,114.22235830237523,22.38811366620255,114.1938183087163],[2021,"Sha Tin New Town - Sha Tin area","Southern",818,22.23976041535571,114.20063320142293,22.38811366620255,114.1938183087163],[2021,"Sha Tin New Town - Sha Tin area","Yau Tsim Mong",2577,22.309693721109664,114.16865789501561,22.38811366620255,114.1938183087163],[2021,"Sha Tin New Town - Sha Tin area","Sham Shui Po",4133,22.333796115677618,114.15499623874652,22.38811366620255,114.1938183087163],[2021,"Sha Tin New Town - Sha Tin area","Kowloon City",4327,22.323293892174004,114.18805719019927,22.38811366620255,114.1938183087163],[2021,"Sha Tin New Town - Sha Tin area","Wong Tai Sin",5582,22.344022203788835,114.2041791142936,22.38811366620255,114.1938183087163],[2021,"Sha Tin New Town - Sha Tin area","Kwun Tong",6780,22.31547339150502,114.22607835141487,22.38811366620255,114.1938183087163],[2021,"Sha Tin New Town - Sha Tin area","Kwai Tsing",5362,22.349483763195245,114.11706107609531,22.38811366620255,114.1938183087163],[2021,"Sha Tin New Town - Sha Tin area","Tsuen Wan",4327,22.373449525869017,114.08959749466005,22.38811366620255,114.1938183087163],[2021,"Sha Tin New Town - Sha Tin area","Tuen Mun",3339,22.39518817085559,113.9780828303573,22.38811366620255,114.1938183087163],[2021,"Sha Tin New Town - Sha Tin area","Yuen Long",6182,22.450392387027783,114.04930297819385,22.38811366620255,114.1938183087163],[2021,"Sha Tin New Town - Sha Tin area","North",9628,22.514896103895264,114.18413694417315,22.38811366620255,114.1938183087163],[2021,"Sha Tin New Town - Sha Tin area","Tai Po",11037,22.453077114117114,114.23860824824985,22.38811366620255,114.1938183087163],[2021,"Sha Tin New Town - Sha Tin area","Sha Tin",51149,22.386735543062198,114.19983196822305,22.38811366620255,114.1938183087163],[2021,"Sha Tin New Town - Sha Tin area","Sai Kung",4890,22.35832011157323,114.30629928696251,22.38811366620255,114.1938183087163],[2021,"Sha Tin New Town - Sha Tin area","Islands",904,22.252864114079813,113.96584486350436,22.38811366620255,114.1938183087163],[2021,"Sha Tin New Town - Ma On Shan area","Central and Western",183,22.274973375430378,114.14645951478336,22.416915991516703,114.2376542451911],[2021,"Sha Tin New Town - Ma On Shan area","Wan Chai",129,22.269688203524836,114.18294398918725,22.416915991516703,114.2376542451911],[2021,"Sha Tin New Town - Ma On Shan area","Eastern",285,22.271726157504606,114.22235830237523,22.416915991516703,114.2376542451911],[2021,"Sha Tin New Town - Ma On Shan area","Southern",29,22.23976041535571,114.20063320142293,22.416915991516703,114.2376542451911],[2021,"Sha Tin New Town - Ma On Shan area","Yau Tsim Mong",317,22.309693721109664,114.16865789501561,22.416915991516703,114.2376542451911],[2021,"Sha Tin New Town - Ma On Shan area","Sham Shui Po",340,22.333796115677618,114.15499623874652,22.416915991516703,114.2376542451911],[2021,"Sha Tin New Town - Ma On Shan area","Kowloon City",496,22.323293892174004,114.18805719019927,22.416915991516703,114.2376542451911],[2021,"Sha Tin New Town - Ma On Shan area","Wong Tai Sin",423,22.344022203788835,114.2041791142936,22.416915991516703,114.2376542451911],[2021,"Sha Tin New Town - Ma On Shan area","Kwun Tong",676,22.31547339150502,114.22607835141487,22.416915991516703,114.2376542451911],[2021,"Sha Tin New Town - Ma On Shan area","Kwai Tsing",458,22.349483763195245,114.11706107609531,22.416915991516703,114.2376542451911],[2021,"Sha Tin New Town - Ma On Shan area","Tsuen Wan",453,22.373449525869017,114.08959749466005,22.416915991516703,114.2376542451911],[2021,"Sha Tin New Town - Ma On Shan area","Tuen Mun",106,22.39518817085559,113.9780828303573,22.416915991516703,114.2376542451911],[2021,"Sha Tin New Town - Ma On Shan area","Yuen Long",436,22.450392387027783,114.04930297819385,22.416915991516703,114.2376542451911],[2021,"Sha Tin New Town - Ma On Shan area","North",662,22.514896103895264,114.18413694417315,22.416915991516703,114.2376542451911],[2021,"Sha Tin New Town - Ma On Shan area","Tai Po",1148,22.453077114117114,114.23860824824985,22.416915991516703,114.2376542451911],[2021,"Sha Tin New Town - Ma On Shan area","Sha Tin",10299,22.386735543062198,114.19983196822305,22.416915991516703,114.2376542451911],[2021,"Sha Tin New Town - Ma On Shan area","Sai Kung",336,22.35832011157323,114.30629928696251,22.416915991516703,114.2376542451911],[2021,"Sha Tin New Town - Ma On Shan area","Islands",54,22.252864114079813,113.96584486350436,22.416915991516703,114.2376542451911],[2021,"Tseung Kwan O New Town","Central and Western",362,22.274973375430378,114.14645951478336,22.304774024703487,114.26218747344072],[2021,"Tseung Kwan O New Town","Wan Chai",422,22.269688203524836,114.18294398918725,22.304774024703487,114.26218747344072],[2021,"Tseung Kwan O New Town","Eastern",2510,22.271726157504606,114.22235830237523,22.304774024703487,114.26218747344072],[2021,"Tseung Kwan O New Town","Southern",619,22.23976041535571,114.20063320142293,22.304774024703487,114.26218747344072],[2021,"Tseung Kwan O New Town","Yau Tsim Mong",1105,22.309693721109664,114.16865789501561,22.304774024703487,114.26218747344072],[2021,"Tseung Kwan O New Town","Sham Shui Po",1956,22.333796115677618,114.15499623874652,22.304774024703487,114.26218747344072],[2021,"Tseung Kwan O New Town","Kowloon City",1866,22.323293892174004,114.18805719019927,22.304774024703487,114.26218747344072],[2021,"Tseung Kwan O New Town","Wong Tai Sin",3186,22.344022203788835,114.2041791142936,22.304774024703487,114.26218747344072],[2021,"Tseung Kwan O New Town","Kwun Tong",9341,22.31547339150502,114.22607835141487,22.304774024703487,114.26218747344072],[2021,"Tseung Kwan O New Town","Kwai Tsing",1190,22.349483763195245,114.11706107609531,22.304774024703487,114.26218747344072],[2021,"Tseung Kwan O New Town","Tsuen Wan",521,22.373449525869017,114.08959749466005,22.304774024703487,114.26218747344072],[2021,"Tseung Kwan O New Town","Tuen Mun",894,22.39518817085559,113.9780828303573,22.304774024703487,114.26218747344072],[2021,"Tseung Kwan O New Town","Yuen Long",842,22.450392387027783,114.04930297819385,22.304774024703487,114.26218747344072],[2021,"Tseung Kwan O New Town","North",580,22.514896103895264,114.18413694417315,22.304774024703487,114.26218747344072],[2021,"Tseung Kwan O New Town","Tai Po",992,22.453077114117114,114.23860824824985,22.304774024703487,114.26218747344072],[2021,"Tseung Kwan O New Town","Sha Tin",3050,22.386735543062198,114.19983196822305,22.304774024703487,114.26218747344072],[2021,"Tseung Kwan O New Town","Sai Kung",24098,22.35832011157323,114.30629928696251,22.304774024703487,114.26218747344072],[2021,"Tseung Kwan O New Town","Islands",316,22.252864114079813,113.96584486350436,22.304774024703487,114.26218747344072],[2021,"Tung Chung New Town","Central and Western",86,22.274973375430378,114.14645951478336,22.28561368916622,113.94461968825729],[2021,"Tung Chung New Town","Wan Chai",11,22.269688203524836,114.18294398918725,22.28561368916622,113.94461968825729],[2021,"Tung Chung New Town","Eastern",117,22.271726157504606,114.22235830237523,22.28561368916622,113.94461968825729],[2021,"Tung Chung New Town","Southern",91,22.23976041535571,114.20063320142293,22.28561368916622,113.94461968825729],[2021,"Tung Chung New Town","Yau Tsim Mong",299,22.309693721109664,114.16865789501561,22.28561368916622,113.94461968825729],[2021,"Tung Chung New Town","Sham Shui Po",308,22.333796115677618,114.15499623874652,22.28561368916622,113.94461968825729],[2021,"Tung Chung New Town","Kowloon City",208,22.323293892174004,114.18805719019927,22.28561368916622,113.94461968825729],[2021,"Tung Chung New Town","Wong Tai Sin",136,22.344022203788835,114.2041791142936,22.28561368916622,113.94461968825729],[2021,"Tung Chung New Town","Kwun Tong",326,22.31547339150502,114.22607835141487,22.28561368916622,113.94461968825729],[2021,"Tung Chung New Town","Kwai Tsing",942,22.349483763195245,114.11706107609531,22.28561368916622,113.94461968825729],[2021,"Tung Chung New Town","Tsuen Wan",710,22.373449525869017,114.08959749466005,22.28561368916622,113.94461968825729],[2021,"Tung Chung New Town","Tuen Mun",643,22.39518817085559,113.9780828303573,22.28561368916622,113.94461968825729],[2021,"Tung Chung New Town","Yuen Long",441,22.450392387027783,114.04930297819385,22.28561368916622,113.94461968825729],[2021,"Tung Chung New Town","North",124,22.514896103895264,114.18413694417315,22.28561368916622,113.94461968825729],[2021,"Tung Chung New Town","Tai Po",212,22.453077114117114,114.23860824824985,22.28561368916622,113.94461968825729],[2021,"Tung Chung New Town","Sha Tin",533,22.386735543062198,114.19983196822305,22.28561368916622,113.94461968825729],[2021,"Tung Chung New Town","Sai Kung",77,22.35832011157323,114.30629928696251,22.28561368916622,113.94461968825729],[2021,"Tung Chung New Town","Islands",5468,22.252864114079813,113.96584486350436,22.28561368916622,113.94461968825729],[2021,"Hung Shui Kiu/ Ha Tsuen New Town","Central and Western",15,22.274973375430378,114.14645951478336,22.444649694192897,113.99026089915552],[2021,"Hung Shui Kiu/ Ha Tsuen New Town","Wan Chai",33,22.269688203524836,114.18294398918725,22.444649694192897,113.99026089915552],[2021,"Hung Shui Kiu/ Ha Tsuen New Town","Eastern",6,22.271726157504606,114.22235830237523,22.444649694192897,113.99026089915552],[2021,"Hung Shui Kiu/ Ha Tsuen New Town","Southern",41,22.23976041535571,114.20063320142293,22.444649694192897,113.99026089915552],[2021,"Hung Shui Kiu/ Ha Tsuen New Town","Yau Tsim Mong",121,22.309693721109664,114.16865789501561,22.444649694192897,113.99026089915552],[2021,"Hung Shui Kiu/ Ha Tsuen New Town","Sham Shui Po",121,22.333796115677618,114.15499623874652,22.444649694192897,113.99026089915552],[2021,"Hung Shui Kiu/ Ha Tsuen New Town","Kowloon City",90,22.323293892174004,114.18805719019927,22.444649694192897,113.99026089915552],[2021,"Hung Shui Kiu/ Ha Tsuen New Town","Wong Tai Sin",66,22.344022203788835,114.2041791142936,22.444649694192897,113.99026089915552],[2021,"Hung Shui Kiu/ Ha Tsuen New Town","Kwun Tong",88,22.31547339150502,114.22607835141487,22.444649694192897,113.99026089915552],[2021,"Hung Shui Kiu/ Ha Tsuen New Town","Kwai Tsing",288,22.349483763195245,114.11706107609531,22.444649694192897,113.99026089915552],[2021,"Hung Shui Kiu/ Ha Tsuen New Town","Tsuen Wan",189,22.373449525869017,114.08959749466005,22.444649694192897,113.99026089915552],[2021,"Hung Shui Kiu/ Ha Tsuen New Town","Tuen Mun",1125,22.39518817085559,113.9780828303573,22.444649694192897,113.99026089915552],[2021,"Hung Shui Kiu/ Ha Tsuen New Town","Yuen Long",3988,22.450392387027783,114.04930297819385,22.444649694192897,113.99026089915552],[2021,"Hung Shui Kiu/ Ha Tsuen New Town","North",129,22.514896103895264,114.18413694417315,22.444649694192897,113.99026089915552],[2021,"Hung Shui Kiu/ Ha Tsuen New Town","Tai Po",168,22.453077114117114,114.23860824824985,22.444649694192897,113.99026089915552],[2021,"Hung Shui Kiu/ Ha Tsuen New Town","Sha Tin",162,22.386735543062198,114.19983196822305,22.444649694192897,113.99026089915552],[2021,"Hung Shui Kiu/ Ha Tsuen New Town","Sai Kung",0,22.35832011157323,114.30629928696251,22.444649694192897,113.99026089915552],[2021,"Hung Shui Kiu/ Ha Tsuen New Town","Islands",3,22.252864114079813,113.96584486350436,22.444649694192897,113.99026089915552]],"fields":[{"name":"annee","type":"integer","format":"","analyzerType":"INT"},{"name":"Place of work","type":"string","format":"","analyzerType":"STRING"},{"name":"Place of residence","type":"string","format":"","analyzerType":"STRING"},{"name":"Workers","type":"integer","format":"","analyzerType":"INT"},{"name":"o_lat","type":"real","format":"","analyzerType":"FLOAT"},{"name":"o_lng","type":"real","format":"","analyzerType":"FLOAT"},{"name":"d_lat","type":"real","format":"","analyzerType":"FLOAT"},{"name":"d_lng","type":"real","format":"","analyzerType":"FLOAT"}],"type":"","metadata":{"id":"bpvd92","format":"row","label":"navettes_hk_2021_en.csv","size":46440},"disableDataOperation":false}}];
+            const config = {"version":"v1","config":{"visState":{"filters":[{"dataId":["bpvd92"],"id":"xbeoz48wb","name":["Workers"],"type":"range","value":[2000,67168],"plotType":{"type":"histogram"},"animationWindow":"free","yAxis":null,"view":"side","speed":1,"enabled":true}],"layers":[{"id":"vs9e0zp","type":"point","config":{"dataId":"bpvd92","columnMode":"points","label":"o","color":[218,112,191],"highlightColor":[252,242,26,255],"columns":{"lat":"o_lat","lng":"o_lng"},"isVisible":false,"visConfig":{"drawOrderEnabled":false,"drawOrderField":"","pulseTrigger":"continuous","pulseTimeField":"","pulseDurationMs":1000,"glowEnabled":false,"glowExtent":2,"glowStrength":0.5,"pulseEnabled":false,"pulseMode":"pulse","pulseSpeed":1,"pulseExpansion":2,"radius":10,"fixedRadius":false,"opacity":0.8,"outline":false,"thickness":2,"strokeColor":null,"colorRange":{"name":"Global Warming","type":"sequential","category":"Uber","colors":["#4C0035","#880030","#B72F15","#D6610A","#EF9100","#FFC300"]},"strokeColorRange":{"name":"Global Warming","type":"sequential","category":"Uber","colors":["#4C0035","#880030","#B72F15","#D6610A","#EF9100","#FFC300"]},"radiusRange":[0,50],"filled":true,"billboard":false,"allowHover":true,"showNeighborOnHover":false,"showHighlightColor":true},"hidden":false,"textLabel":[{"field":null,"color":[255,255,255],"size":18,"weight":400,"offset":[0,0],"anchor":"start","alignment":"center","outlineWidth":0,"outlineColor":[255,0,0,255],"background":false,"backgroundColor":[0,0,200,255],"collisionEnabled":false}]},"visualChannels":{"colorField":{"name":"Workers","type":"integer"},"colorScale":"quantile","strokeColorField":null,"strokeColorScale":"quantile","sizeField":null,"sizeScale":"linear"}},{"id":"xb9cn2r","type":"point","config":{"dataId":"bpvd92","columnMode":"points","label":"d","color":[18,92,119],"highlightColor":[252,242,26,255],"columns":{"lat":"d_lat","lng":"d_lng"},"isVisible":false,"visConfig":{"drawOrderEnabled":false,"drawOrderField":"","pulseTrigger":"continuous","pulseTimeField":"","pulseDurationMs":1000,"glowEnabled":false,"glowExtent":2,"glowStrength":0.5,"pulseEnabled":false,"pulseMode":"pulse","pulseSpeed":1,"pulseExpansion":2,"radius":10,"fixedRadius":false,"opacity":0.8,"outline":false,"thickness":2,"strokeColor":null,"colorRange":{"name":"Global Warming","type":"sequential","category":"Uber","colors":["#4C0035","#880030","#B72F15","#D6610A","#EF9100","#FFC300"]},"strokeColorRange":{"name":"Global Warming","type":"sequential","category":"Uber","colors":["#4C0035","#880030","#B72F15","#D6610A","#EF9100","#FFC300"]},"radiusRange":[0,50],"filled":true,"billboard":false,"allowHover":true,"showNeighborOnHover":false,"showHighlightColor":true},"hidden":false,"textLabel":[{"field":null,"color":[255,255,255],"size":18,"weight":400,"offset":[0,0],"anchor":"start","alignment":"center","outlineWidth":0,"outlineColor":[255,0,0,255],"background":false,"backgroundColor":[0,0,200,255],"collisionEnabled":false}]},"visualChannels":{"colorField":{"name":"Workers","type":"integer"},"colorScale":"quantile","strokeColorField":null,"strokeColorScale":"quantile","sizeField":null,"sizeScale":"linear"}},{"id":"9boa3ze","type":"arc","config":{"dataId":"bpvd92","columnMode":"points","label":"o -> d arc","color":[130,154,227],"highlightColor":[252,242,26,255],"columns":{"lat0":"o_lat","lng0":"o_lng","lat1":"d_lat","lng1":"d_lng"},"isVisible":true,"visConfig":{"opacity":0.8,"thickness":2.38,"colorRange":{"name":"Global Warming","type":"sequential","category":"Uber","colors":["#4C0035","#880030","#B72F15","#D6610A","#EF9100","#FFC300"]},"sizeRange":[0,14.9],"targetColor":[255,206,102],"targetArrowEnabled":false,"targetArrowShape":"chevron","targetArrowSize":16,"sourceOpacity":1,"targetOpacity":1},"hidden":false,"textLabel":[{"field":null,"color":[255,255,255],"size":18,"weight":400,"offset":[0,0],"anchor":"start","alignment":"center","outlineWidth":0,"outlineColor":[255,0,0,255],"background":false,"backgroundColor":[0,0,200,255],"collisionEnabled":false}]},"visualChannels":{"colorField":null,"colorScale":"quantile","sizeField":{"name":"Workers","type":"integer"},"sizeScale":"linear"}},{"id":"5euit","type":"line","config":{"dataId":"bpvd92","columnMode":"points","label":"o -> d line","color":[77,193,156],"highlightColor":[252,242,26,255],"columns":{"lat0":"o_lat","lng0":"o_lng","lat1":"d_lat","lng1":"d_lng"},"isVisible":false,"visConfig":{"opacity":0.8,"thickness":2,"colorRange":{"name":"Global Warming","type":"sequential","category":"Uber","colors":["#4C0035","#880030","#B72F15","#D6610A","#EF9100","#FFC300"]},"sizeRange":[0,10],"targetColor":null,"targetArrowEnabled":false,"targetArrowShape":"chevron","targetArrowSize":16,"sourceOpacity":1,"targetOpacity":1,"elevationScale":1},"hidden":false,"textLabel":[{"field":null,"color":[255,255,255],"size":18,"weight":400,"offset":[0,0],"anchor":"start","alignment":"center","outlineWidth":0,"outlineColor":[255,0,0,255],"background":false,"backgroundColor":[0,0,200,255],"collisionEnabled":false}]},"visualChannels":{"colorField":null,"colorScale":"quantile","sizeField":null,"sizeScale":"linear"}}],"effects":[],"annotations":[],"interactionConfig":{"tooltip":{"fieldsToShow":{"bpvd92":[{"name":"Place of work","format":null},{"name":"Place of residence","format":null},{"name":"Workers","format":null}]},"timezone":null,"compareMode":false,"compareType":"absolute","enabled":true},"legend":{"hideInvisibleLayers":false,"highlightRanges":false,"fadeOtherLayers":false,"enabled":false},"brush":{"size":2.5,"enabled":false},"geocoder":{"limitSearch":false,"color":[255,0,0],"enabled":false},"coordinate":{"enabled":false},"annotation":{"enabled":false},"zoomOpacity":{"controllers":[],"enabled":false}},"layerBlending":"normal","overlayBlending":"normal","splitMaps":[],"animationConfig":{"currentTime":null,"speed":1,"timeFormat":null,"timezone":null},"editor":{"features":[],"visible":true},"layerOrder":["vs9e0zp","xb9cn2r","9boa3ze","5euit"],"groupBys":[],"joins":[]},"mapState":{"bearing":3.4105263157894683,"dragRotate":true,"latitude":22.31420180570042,"longitude":114.08935381130418,"pitch":53.677570093457945,"zoom":10.402919087586756,"isSplit":false,"isViewportSynced":true,"isZoomLocked":false,"splitMapViewports":[],"maxPitch":60,"mapSplitMode":"SINGLE_MAP","swipeComparePercentage":50,"mapViewMode":"MODE_3D","globe":{"enabled":false,"config":{"atmosphere":true,"hugeHalo":true,"hugeHaloRadius":3.5,"hugeHaloOpacity":0.2,"azimuth":false,"azimuthAngle":45,"terminator":true,"terminatorOpacity":0.35,"basemap":true,"labels":false,"labelsColor":[114.75,114.75,114.75],"adminLines":true,"adminLinesColor":[40,63,93],"water":true,"waterColor":[17,35,48],"surface":true,"surfaceColor":[9,16,29],"backgroundColor":[4,9,17],"stars":true}}},"mapStyle":{"styleType":"dark-matter","topLayerGroups":{},"visibleLayerGroups":{"label":true,"road":true,"border":false,"building":true,"water":true,"land":true,"3d building":false},"threeDBuildingColor":[15.035172933000911,15.035172933000911,15.035172933000911],"backgroundColor":[0,0,0],"mapStyles":{}},"uiState":{"mapControls":{"mapLegend":{"active":false},"chart":{"active":false},"cameraBookmarks":{"show":false,"settings":{"position":{"x":60,"y":20,"anchorX":"right","anchorY":"top"},"contentHeight":-1}},"mapInfo":{"active":true,"show":true}},"locale":"en","theme":"dark"}}};
+            const info = null;
+
+            const loadedData = keplerGl.KeplerGlSchema.load(
+              datasets,
+              config
+            );
+
+            // Register before loading data so the first render sees the saved camera.
+            // The component reuses this entry with mint: false.
+            store.dispatch(keplerGl.registerEntry({id: "map", mapboxApiAccessToken: MAPBOX_TOKEN}));
+            store.dispatch(
+              keplerGl.addDataToMap({
+                datasets: loadedData.datasets,
+                config: loadedData.config,
+                info,
+                options: {centerMap: false}
+              })
+            );
+          }(KeplerGl, store));
+
+          /** Render at the size of the laid-out viewport, including on first mount. **/
+          (function mountMap() {
+            const container = document.getElementById('app');
+            const root = ReactDOM.createRoot(container);
+            let width, height;
+            function renderMap() {
+              if (width === container.clientWidth && height === container.clientHeight) return;
+              width = container.clientWidth;
+              height = container.clientHeight;
+              root.render(React.createElement(
+                ReactRedux.Provider,
+                {store},
+                React.createElement(KeplerElement, {width, height})
+              ));
+            }
+            renderMap();
+            new ResizeObserver(renderMap).observe(container);
+          }());
+        </script>
+      </body>
+    </html>
+  

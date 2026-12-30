@@ -27,4 +27,5 @@ Feel free to reach out through any of the channels below.
 
 ---
 
-[Download CV :material-download:](assets/Thomas_GELGON_CV.pdf){ .md-button .md-button--primary }
+[Download CV (french) :material-download:](assets/Thomas_GELGON_CV_FR.pdf){ .md-button .md-button--primary }
+[Download CV (english) :material-download:](assets/Thomas_GELGON_CV_EN.pdf){ .md-button .md-button--primary }
