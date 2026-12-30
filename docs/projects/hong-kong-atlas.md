@@ -44,9 +44,7 @@ Every bus, minibus, tram and ferry on the road between 7:00 and 9:00 on a typica
 
 *Source: Transport Department, Headway information of public transport services (GTFS), DATA.GOV.HK. Simulated from scheduled frequencies, with straight lines between stops.*
 
-<video controls width="100%" src="/assets/documents/transports.mp4"></video>
 
-[Download the video (MP4)](../assets/documents/transports.mp4){ .md-button download }
 
 ---
 
@@ -133,5 +131,4 @@ Annual night-time light radiance in 2023 across the Greater Bay Area, which plac
 [Population map, 3D (PDF)](../assets/documents/population_3D.pdf){ .md-button download }
 [Night lights map (PDF)](../assets/documents/light_finale.pdf){ .md-button download }
 [Commuting map (PDF)](../assets/documents/HK_commuting.pdf){ .md-button download }
-[Transport animation (MP4)](../assets/documents/transports.mp4){ .md-button download }
 [Income analysis poster (PDF)](../assets/documents/poster_stats_HK.pdf){ .md-button .md-button--primary download }
