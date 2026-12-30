@@ -11,7 +11,7 @@ site_name: "Thomas Gelgon - Urban Planning Portfolio"
 site_description: "Portfolio of Thomas Gelgon — Urban Planning, GIS and Data Science"
 site_author: "Thomas Gelgon"
 # After your site is live, uncomment and set this to your actual GitHub Pages URL:
-site_url: "https://your-username.github.io/thomasgelgon"
+site_url: "https://thomasgelgon.github.io/"
 
 theme:
   name: material
@@ -82,7 +82,7 @@ nav:
     - "Chungking Mansions, Hong Kong: How to Secure a Mall That Is Not a Mall?": projects/chungking-mansions-security.md
     - "Opening Bratislava's Winter Harbour to the City and the Danube: Urban Diagnosis": projects/bratislava-winter-harbour.md
     - "Saussan Urban Design Studio: From a Sector Diagnosis to a Shared Plan-Guide": projects/saussan-urban-studio.md
-    - "Typology of Hérault Municipalities for Land-Use Trade-offs": projects/herault-land-use-use.md
+    - "Typology of Hérault Municipalities for Land-Use Trade-offs": projects/herault-land-use-typology.md
     - "Demographic Diagnosis — Grand Pic Saint-Loup Territorial Report": projects/grand-pic-saint-loup-demographics.md
     - "Protecting farmland in a small municipality": projects/protecting-farmland-in-a-small-municipality.md
     - "Long-Term Vegetation Diversity Trends in North America: Evidence from Fossil Pollen": projects/vegetation-diversity-pollen.md
