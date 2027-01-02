@@ -27,7 +27,7 @@ This exploratory atlas maps how people live, work and move across Hong Kong, com
 
 `QGIS` `Python` `Kepler.gl` `Statistics`
 
-[View Project →](bratislava-winter-harbour.md){ .md-button }
+[View Project →](hong-kong-atlas.md){ .md-button }
 </div>
 
 <div class="project-card" markdown>

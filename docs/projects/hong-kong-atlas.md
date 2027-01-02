@@ -3,7 +3,6 @@ CHECKLIST FOR THIS PAGE
 - [ ] Add the cover image: docs/assets/images/project10_cover.png
 - [ ] Export a PNG of each map (same name as the PDF) into docs/assets/maps/ (for display on the page)
 - [ ] Put the two Kepler HTML maps (navettes_hk.html, transports_hk.html) into docs/assets/maps/
-- [ ] Put the PDFs and transports.mp4 into docs/assets/documents/
 - [ ] Fill the [brackets] in the income analysis section
 - [ ] Add a card for this project on docs/projects/index.md
 - [ ] Add a nav entry in mkdocs.yml
@@ -68,7 +67,7 @@ The same data in 3D, where the height of each hexagon follows its population.
 
 ### Hong Kong at night
 
-![Night-time lights in the Greater Bay Area, 2023](../assets/maps/light_finale.png)
+![Night-time lights in the Greater Bay Area, 2023](../assets/maps/light.png)
 
 Annual night-time light radiance in 2023 across the Greater Bay Area, which places Hong Kong within the wider urban region of the Pearl River Delta.
 
